@@ -1,21 +1,23 @@
 class SerpDev < Formula
-  desc "SERP development files, code generator, and standalone AI runner"
+  desc "SERP development files, generator, acceptance-test instrument, and AI runner"
   homepage "https://github.com/OleksandrGeronime/serp"
-  version "0.12.5"
+  version "0.15.1"
   license "Proprietary"
 
   on_macos do
     on_arm do
       url "https://github.com/OleksandrGeronime/serp/releases/download/v#{version}/serp-dev-#{version}-arm64_sequoia.tar.gz"
-      sha256 "26aa46ebc7c424a82cb12194a66819d17d64af71fce0c9e249386052dec04c17"
+      sha256 "dee3a9eb485c2ddd84748e686389ffb4491f0a89c26600932180d40c552aabb0"
     end
     on_intel do
       url "https://github.com/OleksandrGeronime/serp/releases/download/v#{version}/serp-dev-#{version}-x86_64_sequoia.tar.gz"
-      sha256 "1ea8ce9b94a2f1a11e00dff3dd7829c995fe6755c8302a67122e728393afc2ef"
+      sha256 "FILL_X86_SERPDEV_SHA256"
     end
   end
 
   depends_on "OleksandrGeronime/serp/serp"
+  # serptest is a Python application: product test engines run in a real interpreter.
+  depends_on "python@3.13"
 
   def install
     # Namelinks for runtime libs (versioned files come from the `serp` dependency)
@@ -31,8 +33,7 @@ class SerpDev < Formula
     (lib/"cmake").install "lib/cmake/Serp"
     (lib/"cmake").install "lib/cmake/SerpUi" if File.directory?("lib/cmake/SerpUi")
 
-    # serp_ui source-only UI SDK: its own headers (share/serp/ui/include) plus
-    # the common/, lvgl/, swiftui/ and compose/ source+CMake trees
+    # serp_ui source-only UI SDK: the common/, lvgl/ and swiftui/ source+CMake trees
     # that SerpUiConfig.cmake points generated consumers at. Installed as a
     # unit under share/serp/ui by serp_ui/CMakeLists.txt.
     if File.directory?("share/serp/ui")
@@ -43,9 +44,23 @@ class SerpDev < Formula
     (libexec/"serpgen").install Dir["libexec/serpgen/*"]
     bin.write_exec_script libexec/"serpgen/serpgen"
 
+    # serptest is a separate standalone tool and consumes only generated JSON contracts.
+    (libexec/"serptest").install Dir["libexec/serptest/*"]
+    bin.write_exec_script libexec/"serptest/serptest"
+
     # serpai standalone bundle is kept separate from serpgen's sibling libraries.
     (libexec/"serpai").install Dir["libexec/serpai/*"]
     bin.write_exec_script libexec/"serpai/serpai"
+  end
+
+  # Homebrew's post_install sandbox cannot write to the home directory, so the per-user skills
+  # install (what makes every SERP project's agents find SERP knowledge) is one explicit step.
+  def caveats
+    <<~EOS
+      SERP ships its AI knowledge as Agent Skills. Make them visible to Claude Code, Codex and
+      other agents in every SERP project (re-run after `brew upgrade serp-dev`):
+        serpai skills install --global
+    EOS
   end
 
   test do
@@ -55,12 +70,12 @@ class SerpDev < Formula
     # whether SERP itself was built with SERP_BUILD_UI_LVGL.
     assert_predicate lib/"cmake/SerpUi/SerpUiConfig.cmake", :exist?
     assert_predicate share/"serp/ui/lvgl/CMakeLists.txt", :exist?
-    assert_predicate share/"serp/ui/lvgl/include/serp_ui/lvgl/ScreenHost.hpp", :exist?
+    assert_predicate share/"serp/ui/lvgl/include/serp_ui/lvgl/HmiRuntime.hpp", :exist?
     assert_predicate share/"serp/ui/swiftui/SerpHmiRuntime.swift", :exist?
-    assert_predicate share/"serp/ui/swiftui/SerpHmiLayout.swift", :exist?
-    assert_predicate share/"serp/ui/swiftui/SerpHmiScreenHost.swift", :exist?
-    assert_predicate share/"serp/ui/compose/SerpHmiRuntime.kt", :exist?
+    assert_predicate share/"serp/ui/swiftui/SerpHmiViewScreen.swift", :exist?
     system bin/"serpgen", "--version"
+    system bin/"serptest", "--help"
     system bin/"serpai", "--version"
+    system bin/"serpai", "skills", "validate"
   end
 end
